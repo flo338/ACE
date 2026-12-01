@@ -4,7 +4,6 @@ import json
 import logging
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
-from itertools import combinations
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import ClassVar
@@ -15,13 +14,8 @@ from scipy import stats
 from scipy.optimize import least_squares
 from scipy.special import softmax
 from sklearn.base import BaseEstimator, ClassifierMixin, clone, is_regressor
-from sklearn.compose import ColumnTransformer
-from sklearn.ensemble import ExtraTreesClassifier
 from sklearn.linear_model import LinearRegression
-from sklearn.metrics import confusion_matrix
 from sklearn.model_selection import StratifiedGroupKFold
-from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import OneHotEncoder
 
 from ace.credibility_estimation.methods.models import (
     CONFIDENCE_SCORES as _CONFIDENCE_SCORES,
@@ -75,54 +69,6 @@ def bias_rating_columns(X: pd.DataFrame) -> list[str]:
 
 BIN_NAMES = ("high", "mixed", "low")
 
-DEFAULT_CONFIDENCE_EDGES = (0.35, 0.5, 0.6, 0.65, 0.7, 0.75)
-
-BIAS_CONFIDENCE_EDGES = (0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.1)
-
-
-@dataclass(frozen=True)
-class ConfidenceStrata:
-    """The groups a confidence column is split into for a stratified panel.
-
-    Attributes:
-        numeric_confidences: Whether the run's confidences are numbers the
-            sub-agents reported (bands) rather than named levels.
-        edges: Band boundaries, used only when :attr:`numeric_confidences`.
-            The first band is closed on the left.
-    """
-
-    numeric_confidences: bool = False
-    edges: Sequence[float] = BIAS_CONFIDENCE_EDGES
-
-    @property
-    def labels(self) -> list[str]:
-        """The groups in ascending confidence order, for axes and columns."""
-        if not self.numeric_confidences:
-            return list(CONFIDENCE_SCORES)
-        return [
-            f"{low:.2f}-{high:.2f}" for low, high in zip(self.edges, self.edges[1:])
-        ]
-
-    def assign(self, column: pd.Series) -> np.ndarray:
-        """Return the group each row falls in, ``None`` where it falls in none."""
-        values = pd.Series(confidence_column(column))
-        if self.numeric_confidences:
-            bands = pd.cut(
-                values, bins=list(self.edges), labels=self.labels, include_lowest=True
-            )
-            return bands.astype(object).where(bands.notna(), None).to_numpy()
-
-        levels = {score: level for level, score in CONFIDENCE_SCORES.items()}
-        assigned = values.map(levels).astype(object)
-        if (unmapped := assigned.isna().mean()) > 0.5:
-            logger.warning(
-                "%.0f%% of the confidences are not one of the five levels; this "
-                "run looks like it stored numbers, so pass "
-                "ConfidenceStrata(numeric_confidences=True)",
-                unmapped * 100,
-            )
-        return assigned.where(assigned.notna(), None).to_numpy()
-
 
 @dataclass(frozen=True)
 class BinScheme:
@@ -162,28 +108,6 @@ BIAS_7BIN = BinScheme(
         "very_right",
     ),
 )
-
-BIN_SCHEMES: dict[tuple[TargetType, Binning], BinScheme] = {
-    (scheme.target_type, scheme.binning): scheme
-    for scheme in (FACTUALITY_3BIN, FACTUALITY_6BIN, BIAS_3BIN, BIAS_5BIN, BIAS_7BIN)
-}
-
-
-@dataclass(frozen=True)
-class Stratum:
-    """Model performance on one band of a stratifying variable.
-
-    Attributes:
-        mae: Mean absolute error, ``nan`` for an empty band. In the units the
-            evaluator that produced it scores in: bin units for
-            :class:`AggregationEvaluator`, MBFC points for
-            :class:`FullScaleAggregationEvaluator`.
-    """
-
-    label: str
-    size: int
-    mae: float
-    confusion: pd.DataFrame
 
 
 @dataclass
@@ -530,112 +454,31 @@ class BiasRunLoader:
         return results[keep].copy()
 
 
-class StageFeatures(ABC):
+class StageFeatures:
     """Builds the model matrix from a run-loader frame."""
 
     RATING_PREFIX: ClassVar[str]
     CONFIDENCE_PREFIX: ClassVar[str]
     DIMENSIONS: ClassVar[tuple[str, ...]]
-    TARGET_TYPE: ClassVar[TargetType]
-    FEATURE_BINNING: ClassVar[Binning]
-    CATEGORICAL: ClassVar[tuple[str, ...]] = ()
-
-    def __init__(
-        self,
-        dimensions: Sequence[str] | None = None,
-        categorical: Sequence[str] | None = None,
-        binning: Binning | None = None,
-        scaler: Scaler | None = None,
-    ) -> None:
-        self.dimensions = list(self.DIMENSIONS if dimensions is None else dimensions)
-        self.categorical = list(
-            self.CATEGORICAL if categorical is None else categorical
-        )
-        self.binning = self.FEATURE_BINNING if binning is None else binning
-        self.scaler = scaler if scaler is not None else Scaler()
 
     def build(self, frame: pd.DataFrame) -> pd.DataFrame:
-        """Assemble ratings, confidences, cross-dimension summaries and metadata.
+        """Assemble the ratings and their confidences.
 
         Args:
             frame: Tidy frame as returned by the matching run loader.
 
         Returns:
-            A feature frame whose categorical columns are named in
-            :attr:`categorical` and whose remaining columns are numeric.
+            The rating columns and, for each dimension whose confidence varies,
+            its ``cf_`` column.
         """
-        ratings = frame[
-            [f"{self.RATING_PREFIX}{dimension}" for dimension in self.dimensions]
+        features = frame[
+            [f"{self.RATING_PREFIX}{dimension}" for dimension in self.DIMENSIONS]
         ].astype(float)
-        features = ratings.copy()
-
-        weights = np.column_stack(
-            [
-                self._confidence(frame=frame, dimension=dimension)
-                for dimension in self.dimensions
-            ]
-        )
-        for dimension in self.dimensions:
+        for dimension in self.DIMENSIONS:
             column = f"{self.CONFIDENCE_PREFIX}{dimension}"
             if column in frame.columns and frame[column].nunique() > 1:
-                features[f"cf_{dimension}"] = self._confidence(
-                    frame=frame, dimension=dimension
-                )
-
-        values = ratings.to_numpy()
-        for name, column in self.summaries(values=values, weights=weights).items():
-            features[name] = column
-        features["mean_conf"] = weights.mean(axis=1)
-
-        for column in self.categorical:
-            features[column] = frame[column].to_numpy()
+                features[f"cf_{dimension}"] = confidence_column(frame[column])
         return features.reset_index(drop=True)
-
-    @abstractmethod
-    def summaries(
-        self, values: np.ndarray, weights: np.ndarray
-    ) -> dict[str, np.ndarray]:
-        """Return the cross-dimension summary columns for this dimension's scale.
-
-        Args:
-            values: ``(n_sources, n_dimensions)`` ratings, kept dimensions only.
-            weights: The matching confidence weights.
-
-        Returns:
-            The summary columns, keyed by feature name.
-        """
-
-    @staticmethod
-    def _weighted_mean(values: np.ndarray, weights: np.ndarray) -> np.ndarray:
-        return (values * weights).sum(axis=1) / np.maximum(weights.sum(axis=1), 1e-9)
-
-    def reduced(self, values: np.ndarray) -> np.ndarray:
-        """Bin each individual rating with the :class:`Scaler`'s own cut-points.
-
-        Args:
-            values: ``(n_sources, n_dimensions)`` ratings on the full scale.
-
-        Returns:
-            The matching 1-based bin indices, same shape.
-        """
-        flat = self.scaler.rescale(
-            labels=values.ravel().tolist(),
-            from_scale="full_scale",
-            to_scale="reduced_scale",
-            target_type=self.TARGET_TYPE,
-            binning=self.binning,
-        )
-        return np.asarray(flat, dtype=float).reshape(values.shape)
-
-    @property
-    def n_bins(self) -> int:
-        return len(BIN_SCHEMES[self.TARGET_TYPE, self.binning].names)
-
-    def _confidence(self, frame: pd.DataFrame, dimension: str) -> np.ndarray:
-        column = f"{self.CONFIDENCE_PREFIX}{dimension}"
-        if column not in frame.columns:
-            return np.zeros(len(frame))
-        return confidence_column(frame[column])
 
 
 class FactualityFeatures(StageFeatures):
@@ -644,20 +487,6 @@ class FactualityFeatures(StageFeatures):
     RATING_PREFIX = "pred_"
     CONFIDENCE_PREFIX = "conf_"
     DIMENSIONS = DIMENSIONS
-    TARGET_TYPE = "Factuality"
-    FEATURE_BINNING = "3bin"
-    CATEGORICAL: ClassVar[tuple[str, ...]] = ()
-
-    def summaries(
-        self, values: np.ndarray, weights: np.ndarray
-    ) -> dict[str, np.ndarray]:
-        severe = self.reduced(values) >= self.n_bins
-        return {
-            "mean": values.mean(axis=1),
-            "conf_weighted_mean": self._weighted_mean(values=values, weights=weights),
-            "spread": values.max(axis=1) - values.min(axis=1),
-            "n_severe": severe.sum(axis=1),
-        }
 
 
 class BiasFeatures(StageFeatures):
@@ -666,104 +495,6 @@ class BiasFeatures(StageFeatures):
     RATING_PREFIX = "bias_pred_"
     CONFIDENCE_PREFIX = "bias_conf_"
     DIMENSIONS = BIAS_DIMENSIONS
-    TARGET_TYPE = "Bias"
-    FEATURE_BINNING = "5bin"
-
-    def summaries(
-        self, values: np.ndarray, weights: np.ndarray
-    ) -> dict[str, np.ndarray]:
-        return {
-            "mean": values.mean(axis=1),
-            "conf_weighted_mean": self._weighted_mean(values=values, weights=weights),
-        }
-
-
-class OrdinalAggregator(BaseEstimator, ClassifierMixin):
-    """Maps a set of stage ratings onto an ordered bin label.
-
-    Attributes:
-        min_category_frequency: Categories rarer than this are pooled into an
-            ``infrequent`` level by the one-hot encoder.
-    """
-
-    def __init__(
-        self,
-        estimator: BaseEstimator | None = None,
-        min_category_frequency: int = 3,
-    ) -> None:
-        self.estimator = estimator
-        self.min_category_frequency = min_category_frequency
-
-    def _build_pipeline(self, categorical: list[str]) -> Pipeline:
-        estimator = (
-            clone(self.estimator)
-            if self.estimator is not None
-            else ExtraTreesClassifier(
-                n_estimators=500, min_samples_leaf=2, random_state=0, max_depth=20
-            )
-        )
-        encoder = ColumnTransformer(
-            transformers=[
-                (
-                    "categorical",
-                    OneHotEncoder(
-                        handle_unknown="infrequent_if_exist",
-                        min_frequency=self.min_category_frequency,
-                        sparse_output=False,
-                    ),
-                    categorical,
-                )
-            ],
-            remainder="passthrough",
-        )
-        return Pipeline([("encode", encoder), ("estimate", estimator)])
-
-    def fit(self, X: pd.DataFrame, y: np.ndarray) -> OrdinalAggregator:
-        """Fit the aggregator.
-
-        The categorical columns are detected from the frame's dtypes, so dropping
-        one for an ablation needs no further configuration.
-
-        Args:
-            X: Feature frame from a :class:`StageFeatures` builder.
-            y: Ground-truth bin indices, ascending in the target's own order.
-        """
-        categorical = [
-            column
-            for column in X.columns
-            if not pd.api.types.is_numeric_dtype(X[column])
-        ]
-        self.classes_ = np.unique(np.asarray(y))
-        encoded = np.searchsorted(self.classes_, np.asarray(y))
-        self.pipeline_ = self._build_pipeline(categorical=categorical).fit(X, encoded)
-        return self
-
-    def predict_proba(self, X: pd.DataFrame) -> np.ndarray:
-        """Return the predicted distribution over the ordered bins."""
-        return self.pipeline_.predict_proba(X)
-
-    def predict(self, X: pd.DataFrame) -> np.ndarray:
-        """Return the median of the predicted distribution, i.e. the MAE-optimal bin."""
-        return self.median_of(
-            probabilities=self.predict_proba(X), classes=self.classes_
-        )
-
-    @staticmethod
-    def median_of(probabilities: np.ndarray, classes: np.ndarray) -> np.ndarray:
-        """Pick the smallest class whose cumulative probability reaches 0.5."""
-        order = np.argsort(classes)
-        ordered = np.asarray(classes)[order]
-        cumulative = np.cumsum(probabilities[:, order], axis=1)
-        position = (cumulative < 0.5).sum(axis=1).clip(0, len(ordered) - 1)
-        return ordered[position]
-
-
-class FactualityAggregator(OrdinalAggregator):
-    ...
-
-
-class BiasAggregator(OrdinalAggregator):
-    ...
 
 
 @dataclass
@@ -779,20 +510,13 @@ class BaseAggregationEvaluator(ABC):
             neither a split nor the whole.
         n_repeats: How many times the whole split is redrawn. Ignored when
             :attr:`n_splits` is ``0``, since there is nothing to redraw.
-        bins: The target's bin scheme, used to label confusion matrices. Defaults
-            to the 3-bin factuality target; pass :data:`BIAS_5BIN` for bias.
-        features: The feature builder a dimension ablation rebuilds from.
-        aggregator: The aggregator an ablation defaults to.
-        confidence_edges: Default bands for :meth:`stratify`, since the two axes
-            report confidence on different scales.
+        bins: The target's bin scheme. Defaults to the 3-bin factuality
+            target; pass :data:`BIAS_5BIN` for bias.
     """
 
     n_splits: int = 5
     n_repeats: int = 5
     bins: BinScheme = FACTUALITY_3BIN
-    features: type[StageFeatures] = FactualityFeatures
-    aggregator: type[OrdinalAggregator] = FactualityAggregator
-    confidence_edges: Sequence[float] = DEFAULT_CONFIDENCE_EDGES
 
     def __post_init__(self) -> None:
         if self.n_splits < 0 or self.n_splits == 1:
@@ -820,9 +544,6 @@ class BaseAggregationEvaluator(ABC):
             n_splits=n_splits,
             n_repeats=n_repeats,
             bins=bins,
-            features=BiasFeatures,
-            aggregator=BiasAggregator,
-            confidence_edges=BIAS_CONFIDENCE_EDGES,
         )
 
     @abstractmethod
@@ -909,127 +630,6 @@ class BaseAggregationEvaluator(ABC):
         )
         return self._metrics(predictions=predictions, y=y)
 
-    def confusion(self, y: np.ndarray, predictions: np.ndarray) -> pd.DataFrame:
-        """Confusion matrix of one set of predictions, labelled by :attr:`bins`.
-
-        An empty input yields an all-zero matrix rather than an error, so an empty
-        stratum still plots.
-        """
-        labels = self.bins.labels
-        matrix = (
-            confusion_matrix(
-                self._bins_of(values=y),
-                self._bins_of(values=predictions),
-                labels=list(labels),
-            )
-            if len(y)
-            else np.zeros((len(labels), len(labels)), dtype=int)
-        )
-        return pd.DataFrame(
-            matrix,
-            index=[f"true {name}" for name in self.bins.names],
-            columns=[f"pred {name}" for name in self.bins.names],
-        )
-
-    def stratify(
-        self,
-        y: np.ndarray,
-        predictions: np.ndarray,
-        values: np.ndarray,
-        edges: Sequence[float] | None = None,
-    ) -> list[Stratum]:
-        """Split predictions into bands of *values* and score each band.
-
-        Args:
-            y: The ground truth, on whatever scale the evaluator scores.
-            predictions: One row of out-of-fold predictions.
-            values: The quantity to band on, e.g. the ``mean_conf`` column.
-            edges: Band boundaries; the first band is closed on the left.
-                Defaults to :attr:`confidence_edges`, which follows the axis the
-                evaluator was built for.
-
-        Returns:
-            One :class:`Stratum` per band, empty bands included so the bands stay
-            comparable across models.
-        """
-        y = np.asarray(y)
-        predictions = np.asarray(predictions)
-        edges = self.confidence_edges if edges is None else edges
-        labels = [f"{low:.2f}-{high:.2f}" for low, high in zip(edges, edges[1:])]
-        bands = pd.cut(
-            np.asarray(values), bins=list(edges), labels=labels, include_lowest=True
-        )
-        strata = []
-        for label in labels:
-            mask = np.asarray(bands == label)
-            size = int(mask.sum())
-            strata.append(
-                Stratum(
-                    label=label,
-                    size=size,
-                    mae=(
-                        float(np.abs(predictions[mask] - y[mask]).mean())
-                        if size
-                        else float("nan")
-                    ),
-                    confusion=self.confusion(y[mask], predictions[mask]),
-                )
-            )
-        return strata
-
-    def ablate_dimensions(
-        self,
-        frame: pd.DataFrame,
-        y: np.ndarray,
-        groups: np.ndarray,
-        model: BaseEstimator | None = None,
-        dimensions: Sequence[str] | None = None,
-        drop_size: int = 1,
-    ) -> pd.DataFrame:
-        """Score the model with every set of ``drop_size`` dimensions removed.
-
-        Args:
-            frame: Tidy frame as returned by the matching run loader.
-            y: Ground-truth bin indices.
-            groups: Source keys, so folds stay group-aware.
-            model: The aggregator to score; defaults to :attr:`aggregator`.
-            dimensions: The dimensions of the full model, each of which is
-                considered for dropping; defaults to every dimension of
-                :attr:`features`. The features are built in this order.
-            drop_size: How many dimensions to remove at once.
-
-        Returns:
-            One row per dropped set (joined with ``" + "``) with its MAE and the
-            change against the full model, worst (most damaging to drop) first.
-            The full model is the first row of ``delta`` 0.
-        """
-        model = model if model is not None else self.aggregator()
-        dimensions = list(
-            self.features.DIMENSIONS if dimensions is None else dimensions
-        )
-        if not 1 <= drop_size < len(dimensions):
-            raise ValueError(
-                f"drop_size must be in 1..{len(dimensions) - 1}, got {drop_size}"
-            )
-
-        def mae_of(kept: Sequence[str]) -> float:
-            features = self.features(dimensions=list(kept)).build(frame)
-            return self.score(model=model, X=features, y=y, groups=groups)["mae"]
-
-        full = mae_of(dimensions)
-        rows = [{"dropped": "nothing (full model)", "mae": full, "delta": 0.0}]
-        for dropped in combinations(dimensions, drop_size):
-            kept = [other for other in dimensions if other not in dropped]
-            mae = mae_of(kept)
-            rows.append(
-                {"dropped": " + ".join(dropped), "mae": mae, "delta": mae - full}
-            )
-        return (
-            pd.DataFrame(rows)
-            .sort_values("delta", ascending=False)
-            .reset_index(drop=True)
-        )
-
 
 @dataclass
 class AggregationEvaluator(BaseAggregationEvaluator):
@@ -1080,7 +680,7 @@ class FullScaleAggregationEvaluator(BaseAggregationEvaluator):
 
     Attributes:
         full_scale_range: Bounds the truth and the predictions are clamped to
-            before binning for accuracy and confusion matrices. Bias runs
+            before binning for accuracy. Bias runs
             ``-10..10``; pass ``(0.0, 10.0)`` for factuality.
     """
 
@@ -1644,7 +1244,6 @@ class FactualityWeightOLS(StageWeightOLS):
     """
 
     RATING_PREFIX: ClassVar[str] = "pred_"
-    categorical: Sequence[str] = FactualityFeatures.CATEGORICAL
 
 
 class RatingsDesign:
