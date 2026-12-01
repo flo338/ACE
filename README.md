@@ -5,6 +5,20 @@ URL, it estimates factuality (`0` very high … `10` very low) and political bia
 (`-10` left … `10` right) on the scales of
 [Media Bias/Fact Check](https://mediabiasfactcheck.com) (MBFC).
 
+## Getting started
+
+Requires Python 3.13. Rating new sources also needs API keys for the LLM
+providers you use and a [scrapeMM](https://pypi.org/project/scrapeMM/) server
+for web search and page fetching (see `.env.example`); browsing the stored
+ratings needs neither.
+
+```bash
+python3.13 -m venv venv && source venv/bin/activate
+pip install -r requirements.txt && pip install -e .
+cp .env.example .env   # then fill in the keys
+python -m ui           # then open http://127.0.0.1:8000
+```
+
 ## Contents
 
 - **Multistage methods** (`ace/credibility_estimation/methods/multistage/`):
@@ -29,14 +43,3 @@ URL, it estimates factuality (`0` very high … `10` very low) and political bia
   statistics (`python -m ui`, then open http://127.0.0.1:8000).
 - **Support code** (`ace/scoring/`, `ace/socials/`): binning of scores into
   labels with evaluation metrics, and URL parsing.
-
-## Setup
-
-Python 3.13, API keys for the LLM providers you use, and a
-[scrapeMM](https://pypi.org/project/scrapeMM/) server for web search and page
-fetching (see `.env.example`).
-
-```bash
-pip install -r requirements.txt && pip install -e .
-cp .env.example .env   # then fill in the keys
-```
