@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Rate{% endblock %}
+{% block content %}
+<h1>Rate a source</h1>
+<p class="muted">A rating takes a few minutes and costs API credits. You can follow it on its job page.</p>
+
+{% if form.errors %}
+<div class="error" role="alert">
+  {% for error in form.errors %}<p>{{ icon("fa-solid fa-circle-exclamation") }} {{ error }}</p>{% endfor %}
+</div>
+{% endif %}
+
+<form method="post" action="/" class="form">
+  <label for="source">{{ icon("fa-solid fa-globe") }} Source URL or domain</label>
+  <input id="source" name="source" type="text" value="{{ form.source }}" placeholder="example.com" autofocus>
+
+  <label for="family">{{ icon("fa-solid fa-diagram-project") }} Method</label>
+  <select id="family" name="family">
+    {% for family in families %}
+    <option value="{{ family.key }}" {% if family.key == form.family %}selected{% endif %}>{{ family.title }}</option>
+    {% endfor %}
+  </select>
+
+  <fieldset>
+    <legend>Targets</legend>
+    {% for target in targets %}
+    <label class="check">
+      <input type="checkbox" name="target" value="{{ target.key }}" {% if target.key in form.targets %}checked{% endif %}>
+      {{ icon(target.icon) }} {{ target.title }}
+    </label>
+    {% endfor %}
+  </fieldset>
+
+  <label for="preset">{{ icon("fa-solid fa-microchip") }} Model</label>
+  <select id="preset" name="preset">
+    {% for preset in presets %}
+    <option value="{{ preset.model }}" {% if preset.model == form.preset %}selected{% endif %}>{{ preset.model }}</option>
+    {% endfor %}
+  </select>
+
+  <fieldset>
+    <legend>{{ icon("fa-solid fa-chart-line") }} Regression <span class="muted">(Multistage only)</span></legend>
+    {% for target in targets %}
+    <label for="regression_{{ target.key }}">{{ target.title }}</label>
+    <select id="regression_{{ target.key }}" name="regression_{{ target.key }}">
+      <option value="">None — mean of the dimensions</option>
+      {% for name in regressions[target.key] %}
+      <option value="{{ name }}" {% if name == form.regressions[target.key] %}selected{% endif %}>{{ name }}</option>
+      {% endfor %}
+    </select>
+    {% endfor %}
+  </fieldset>
+
+  <label class="check">
+    <input type="checkbox" name="save" value="1" {% if form.save %}checked{% endif %}>
+    {{ icon("fa-solid fa-floppy-disk") }} Save to database
+  </label>
+
+  <button type="submit">{{ icon("fa-solid fa-play") }} Rate</button>
+</form>
+{% endblock %}

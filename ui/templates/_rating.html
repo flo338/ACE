@@ -1,0 +1,43 @@
+{% from "_icons.html" import icon %}
+{% macro rating_body(view) %}
+<div class="score">
+  <span class="score-value">{{ view.score | score }}</span>
+  {% for binning, label in view.labels.items() %}
+  <span class="tag">{{ label | label }} <span class="muted">{{ binning | replace("bin", "-bin") }}</span></span>
+  {% endfor %}
+</div>
+<p class="muted small">{{ view.target.title }} score, {{ view.target.scale }}.</p>
+
+{% if view.metadata %}
+<h3>{{ icon("fa-solid fa-newspaper") }} Source</h3>
+<dl class="facts">
+  {% for item in view.metadata %}
+  <dt>{% if item.icon %}{{ icon(item.icon) }} {% endif %}{{ item.title }}</dt><dd>{{ item.value | markdown }}</dd>
+  {% endfor %}
+</dl>
+{% endif %}
+
+<h3>{{ icon("fa-solid fa-layer-group") }} Dimensions</h3>
+<div class="dimensions">
+  {% for dimension in view.dimensions %}
+  <details>
+    <summary>
+      <span class="dimension-title">{{ icon("fa-solid fa-chevron-right chevron") }} {{ dimension.title }}</span>
+      <span class="num">{{ dimension.rating | score }}</span>
+      <span class="muted small">confidence {{ dimension.confidence | confidence }}</span>
+    </summary>
+    <div class="prose">
+      {% if dimension.explanation %}{{ dimension.explanation | markdown }}{% else %}<p class="muted">No explanation.</p>{% endif %}
+    </div>
+  </details>
+  {% endfor %}
+</div>
+{% endmacro %}
+
+{% set status_icons = {
+  "queued": "fa-regular fa-clock",
+  "running": "fa-solid fa-spinner fa-spin",
+  "done": "fa-solid fa-check",
+  "failed": "fa-solid fa-xmark",
+} %}
+{% macro status_tag(status) %}<span class="status status-{{ status }}">{{ icon(status_icons[status]) }} {{ status }}</span>{% endmacro %}

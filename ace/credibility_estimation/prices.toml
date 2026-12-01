@@ -1,0 +1,104 @@
+# Each table is keyed by the EXACT model name your provider reports — the same
+# string you pass as ProviderConfig(model="..."). Values are USD per 1,000,000
+# tokens. Look them up on your provider's pricing page and fill them in.
+#
+#   Required:  input_per_mtok, output_per_mtok
+#   Optional:  cached_input_per_mtok   (defaults to input_per_mtok)
+#              thinking_per_mtok        (defaults to output_per_mtok)
+#
+# Load this with credibility_estimation.load_pricing() and pass the result to
+# Agent(pricing=...). The agent picks the row matching its model; a model with
+# no entry here simply reports cost_usd = None (tokens and timings are still
+# tracked). Quote model names that contain dots, e.g. ["gemini-2.5-flash"].
+
+["gemini-3-flash-preview"]
+input_per_mtok = 0.50         
+output_per_mtok = 3.00         
+
+["gemini-3.6-flash"]
+input_per_mtok = 0.75     
+output_per_mtok = 3.75         
+cached_input_per_mtok = 0.075
+
+["gemini-3.7-flash"]
+input_per_mtok = 0.75     
+output_per_mtok = 3.75         
+cached_input_per_mtok = 0.075
+
+["gemini-3.8-flash"]
+input_per_mtok = 0.75     
+output_per_mtok = 3.75         
+cached_input_per_mtok = 0.075
+
+["gemini-4-argon"]
+input_per_mtok = 2.0
+output_per_mtok = 10.0
+cached_input_per_mtok = 0.1
+
+["gemini-2.5-flash"]
+input_per_mtok = 0.30
+output_per_mtok = 2.50
+
+["claude-opus-5"]
+input_per_mtok = 5.00
+output_per_mtok = 25.00
+cached_input_per_mtok = 0.20
+
+["claude-sonnet-5"]
+input_per_mtok = 2.00
+output_per_mtok = 10.00
+cached_input_per_mtok = 0.20
+
+["claude-sonnet-5-5"]
+input_per_mtok = 2.00
+output_per_mtok = 10.00
+cached_input_per_mtok = 0.20
+
+["claude-haiku-4-5"]
+input_per_mtok = 1.00
+output_per_mtok = 5.00
+cached_input_per_mtok = 0.10
+
+["claude-haiku-5-5"]
+input_per_mtok = 0.1
+output_per_mtok = 0.5
+cached_input_per_mtok = 0.01
+
+["gpt-5"]
+input_per_mtok = 1.25
+output_per_mtok = 10.00
+cached_input_per_mtok = 0.125
+
+["gpt-5-mini"]
+input_per_mtok = 0.25
+output_per_mtok = 2.00
+cached_input_per_mtok = 0.025
+
+["gpt-4.1"]
+input_per_mtok = 2.00
+output_per_mtok = 8.00
+cached_input_per_mtok = 0.50
+
+["gpt-5.6-luna"]
+input_per_mtok = 0.2
+output_per_mtok = 1.2
+cached_input_per_mtok = 0.02
+
+["gpt-5.6-terra"]
+input_per_mtok = 2.0
+output_per_mtok = 12.0
+cached_input_per_mtok = 0.20
+
+["gpt-5.6-sol"]
+input_per_mtok = 5.0
+output_per_mtok = 30.0
+cached_input_per_mtok = 0.50
+
+["gpt-6.1-sol"]
+input_per_mtok = 2.0
+output_per_mtok = 10.0
+cached_input_per_mtok = 0.50
+
+["gpt-6-luna"]
+input_per_mtok = 0.1
+output_per_mtok = 0.5

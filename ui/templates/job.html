@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_rating.html" import rating_body, status_tag %}
+{% block title %}Job {{ job.id }}{% endblock %}
+{% block head %}{% if not job.finished %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
+{% block content %}
+<h1>{{ job.request.source }}</h1>
+<dl class="facts">
+  <dt>Job</dt><dd>#{{ job.id }}, started {{ job.created_at.strftime("%H:%M:%S") }}</dd>
+  <dt>Method</dt><dd>{{ job.request.family.title }}</dd>
+  <dt>Model</dt><dd>{{ job.request.preset.model }}</dd>
+  {% for key, path in job.request.regressions.items() %}
+  <dt>Regression ({{ key }})</dt><dd>{{ path.name }}</dd>
+  {% endfor %}
+  <dt>Save</dt><dd>{{ "yes" if job.request.save else "no" }}</dd>
+</dl>
+{% if not job.finished %}<p class="muted small">{{ icon("fa-solid fa-rotate") }} This page refreshes every 5 seconds until every target is done.</p>{% endif %}
+
+{% for run in job.runs %}
+<section class="card">
+  <h2>{{ icon(run.target.icon) }} {{ run.target.title }} {{ status_tag(run.status) }}</h2>
+  {% if run.status == "failed" %}
+  <div class="error" role="alert"><p>{{ icon("fa-solid fa-circle-exclamation") }} {{ run.error }}</p></div>
+  {% elif run.outcome %}
+  {% set outcome = run.outcome %}
+  <dl class="facts">
+    <dt>Method</dt><dd>{{ outcome.method }}</dd>
+    <dt>{{ icon("fa-solid fa-coins") }} Cost</dt><dd>{{ outcome.telemetry.cost_usd | usd }}</dd>
+    <dt>{{ icon("fa-solid fa-stopwatch") }} Duration</dt><dd>{{ run.duration_s | duration }} <span class="muted">(agent time {{ (outcome.telemetry.wall_time_ms / 1000) | duration }})</span></dd>
+    <dt>{{ icon("fa-solid fa-floppy-disk") }} Saved</dt>
+    <dd>{% if outcome.rating_id %}<a href="/ratings/{{ run.target.key }}/{{ outcome.rating_id }}">rating #{{ outcome.rating_id }}</a>{% else %}no{% endif %}</dd>
+  </dl>
+  {{ rating_body(views[run.target.key]) }}
+  {% else %}
+  <p class="muted">{{ "Waiting to start." if run.status == "queued" else "Rating, this takes a few minutes." }}</p>
+  {% endif %}
+</section>
+{% endfor %}
+{% endblock %}

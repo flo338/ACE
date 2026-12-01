@@ -1,0 +1,31 @@
+{%- from "_icons.html" import icon -%}
+{%- set theme = request.cookies.get("theme") -%}
+{%- set here = request.url.path ~ ("?" ~ request.url.query if request.url.query else "") -%}
+<!doctype html>
+<html lang="en"{% if theme in ["light", "dark"] %} data-theme="{{ theme }}"{% endif %}>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · ACE</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" integrity="sha512-Evv84Mr4kqVGRNSgIGL/F/aIDqQb7xQ2vcrdIwxfjThSH8CSR7PBEakCr51Ck+w+/U6swU2Im1vVX0SVk9ABhg==" crossorigin="anonymous" referrerpolicy="no-referrer">
+  <link rel="stylesheet" href="/static/style.css">
+  {% block head %}{% endblock %}
+</head>
+<body>
+  {% set path = request.url.path %}
+  <nav class="sidebar">
+    <a class="brand" href="/">{{ icon("fa-solid fa-scale-balanced") }} ACE</a>
+    <a href="/" {% if path == "/" %}aria-current="page"{% endif %}>{{ icon("fa-solid fa-magnifying-glass-chart") }} Rate</a>
+    <a href="/ratings" {% if path.startswith("/ratings") %}aria-current="page"{% endif %}>{{ icon("fa-solid fa-table-list") }} Ratings</a>
+    <a href="/statistics" {% if path.startswith("/statistics") %}aria-current="page"{% endif %}>{{ icon("fa-solid fa-chart-column") }} Statistics</a>
+    <a href="/jobs" {% if path.startswith("/jobs") %}aria-current="page"{% endif %}>{{ icon("fa-solid fa-list-check") }} Jobs</a>
+    <div class="theme-switch">
+      <a class="to-dark" href="/theme/dark?next={{ here | urlencode }}">{{ icon("fa-solid fa-moon") }} Dark mode</a>
+      <a class="to-light" href="/theme/light?next={{ here | urlencode }}">{{ icon("fa-solid fa-sun") }} Light mode</a>
+    </div>
+  </nav>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

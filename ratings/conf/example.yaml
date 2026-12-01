@@ -1,0 +1,23 @@
+# Rates the listed sources and stores each rating in data/ace.sqlite:
+#   python -m ace.rating ratings/conf/example.yaml
+provider:
+  name: anthropic
+  model: claude-haiku-5-5
+  # Haiku 5.5 rejects non-default sampling values; omitted, it samples at 1.0.
+  temperature: null
+
+method:
+  impl: multistage_factuality_method   # any key of ace.credibility_estimation.methods.registry.MethodName
+  model: models/multi_stage_factuality_haiku_6bin_510.joblib   # multistage methods only; omit for the mean
+
+estimation:
+  name: example
+  description: "Multistage factuality ratings with Claude Haiku 5.5, scored with its regression."
+  inputs:                     # list inputs directly, or use inputs_csv below
+    - https://www.reuters.com
+    - https://www.bbc.co.uk
+  # inputs_csv: data/datasets/factuality_dummy.csv
+  # csv_column: source_url
+  concurrency: 2
+  log_dir: logs/ratings
+  # db_path: null             # defaults to data/ace.sqlite

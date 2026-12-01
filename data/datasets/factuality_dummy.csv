@@ -1,0 +1,3 @@
+source_url,bias,bias_score,factual_reporting,factual_reporting_score,credibility,media_type,country,date_published
+northbridge-gazette.example.com,Least Biased,-0.8,High,1.4,High,Newspaper,USA,2023-05-02T09:15:00+00:00
+riverside-dispatch.example.org,Right,6.3,Mixed,5.5,Medium,Website,United Kingdom,2022-11-18T16:40:00+00:00

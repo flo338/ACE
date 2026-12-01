@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_rating.html" import rating_body %}
+{% block title %}{{ detail.source }}{% endblock %}
+{% block content %}
+<p class="small"><a href="/ratings?target={{ detail.target.key }}">{{ icon("fa-solid fa-arrow-left") }} {{ detail.target.title }} ratings</a></p>
+<h1>{{ detail.source }}</h1>
+{% if detail.url %}
+<p><a href="{{ detail.url | external_url }}" target="_blank" rel="noopener noreferrer">{{ detail.url }} {{ icon("fa-solid fa-arrow-up-right-from-square external") }}</a></p>
+{% endif %}
+
+<dl class="facts">
+  <dt>Method</dt><dd>{{ detail.method }}<br><span class="muted small">{{ detail.description }}</span></dd>
+  <dt>Model</dt><dd>{{ detail.model }}</dd>
+  <dt>Date</dt><dd>{{ detail.created_at | date }}</dd>
+  {% if detail.cost_usd is not none %}<dt>Cost</dt><dd>{{ detail.cost_usd | usd }}</dd>{% endif %}
+</dl>
+
+<section class="card">
+  <h2>{{ icon(detail.target.icon) }} {{ detail.target.title }}</h2>
+  {{ rating_body(view) }}
+</section>
+{% endblock %}

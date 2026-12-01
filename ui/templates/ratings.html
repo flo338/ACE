@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Ratings{% endblock %}
+{% block content %}
+<h1>Ratings</h1>
+
+<nav class="tabs">
+  {% for target in targets %}
+  <a href="/ratings?target={{ target.key }}" {% if target.key == query.target.key %}aria-current="page"{% endif %}>{{ icon(target.icon) }} {{ target.title }}</a>
+  {% endfor %}
+</nav>
+
+<form method="get" action="/ratings" class="filters">
+  <input type="hidden" name="target" value="{{ query.target.key }}">
+  <input type="search" name="q" value="{{ query.text }}" placeholder="Search name, URL or domain" aria-label="Search">
+  <select name="method" aria-label="Method">
+    <option value="">All methods</option>
+    {% for method in methods %}
+    <option value="{{ method.id }}" {% if method.id == query.method_id %}selected{% endif %}>{{ method.backbone }} · {{ method.name }}</option>
+    {% endfor %}
+  </select>
+  <select name="label" aria-label="Label">
+    <option value="">All labels</option>
+    {% for level in query.target.levels %}
+    <option value="{{ level }}" {% if level == query.label %}selected{% endif %}>{{ level | label }}</option>
+    {% endfor %}
+  </select>
+  <select name="sort" aria-label="Sort">
+    {% for key, title in sorts.items() %}
+    <option value="{{ key }}" {% if key == query.sort %}selected{% endif %}>Sort: {{ title }}</option>
+    {% endfor %}
+  </select>
+  <button type="submit">{{ icon("fa-solid fa-filter") }} Apply</button>
+</form>
+
+<p class="muted">{{ "{:,}".format(result.total) }} rating{{ "" if result.total == 1 else "s" }}</p>
+
+{% if result.rows %}
+<div class="table-wrap">
+<table>
+  <thead>
+    <tr><th>Source</th><th>URL</th><th>Model</th><th class="num">Score</th><th>Label</th><th>Date</th></tr>
+  </thead>
+  <tbody>
+    {% for row in result.rows %}
+    <tr>
+      <td><a href="/ratings/{{ query.target.key }}/{{ row.id }}">{{ row.source }}</a></td>
+      <td class="url">{% if row.url %}<a href="{{ row.url | external_url }}" target="_blank" rel="noopener noreferrer">{{ icon("fa-solid fa-arrow-up-right-from-square external") }} {{ row.url }}</a>{% endif %}</td>
+      <td class="nowrap" title="{{ row.method }}">{{ row.model }}</td>
+      <td class="num">{{ row.score | score }}</td>
+      <td>{{ row.label | label }}</td>
+      <td class="nowrap">{{ row.created_at | date }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+
+{% if result.pages > 1 %}
+<nav class="pagination">
+  {% if result.page > 1 %}<a href="{{ query.url(page=result.page - 1) }}">{{ icon("fa-solid fa-chevron-left") }} Previous</a>{% endif %}
+  <span>Page {{ result.page }} of {{ result.pages }}</span>
+  {% if result.page < result.pages %}<a href="{{ query.url(page=result.page + 1) }}">Next {{ icon("fa-solid fa-chevron-right") }}</a>{% endif %}
+</nav>
+{% endif %}
+{% else %}
+<p>{{ icon("fa-solid fa-magnifying-glass") }} No ratings match.</p>
+{% endif %}
+{% endblock %}

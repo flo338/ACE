@@ -1,0 +1,27 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+
+.env
+
+# MBFC data may not be republished; the ad-hoc baseline reads a local copy.
+data/mbfc_sources.csv
+
+.ruff_cache/
+.ipynb_checkpoints/
+.vscode/
+.idea/
+
+logs/
+experiments/runs/
+.ezmm/
+temp/
+
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+*.bak*

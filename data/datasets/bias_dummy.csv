@@ -1,0 +1,3 @@
+source_url,bias,bias_score,factual_reporting,factual_reporting_score,credibility,media_type,country,date_published
+lakeside-courier.example.net,Left-Center,-3.6,Mostly Factual,2.4,High,TV Station,Canada,2024-02-07T11:05:00+00:00
+harbortown-tribune.example.com,Right-Center,3.1,High,1.8,High,Website,Australia,2023-09-21T13:30:00+00:00

@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ error.status_code }}{% endblock %}
+{% block content %}
+<h1>{{ icon("fa-solid fa-triangle-exclamation") }} {{ error.status_code }}</h1>
+<p>{{ error.detail }}</p>
+<p><a href="/ratings">{{ icon("fa-solid fa-arrow-left") }} Back to the ratings</a></p>
+{% endblock %}

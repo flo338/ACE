@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_rating.html" import status_tag %}
+{% block title %}Jobs{% endblock %}
+{% block content %}
+<h1>Jobs</h1>
+<p class="muted">The rating jobs started since this server was launched, newest first.</p>
+{% if jobs %}
+<div class="table-wrap">
+<table>
+  <thead>
+    <tr><th>Job</th><th>Started</th><th>Source</th><th>Method</th><th>Model</th><th>Targets</th></tr>
+  </thead>
+  <tbody>
+    {% for job in jobs %}
+    <tr>
+      <td><a href="/jobs/{{ job.id }}">#{{ job.id }}</a></td>
+      <td>{{ job.created_at.strftime("%H:%M:%S") }}</td>
+      <td>{{ job.request.source }}</td>
+      <td>{{ job.request.family.title }}</td>
+      <td>{{ job.request.preset.model }}</td>
+      <td>{% for run in job.runs %}<span class="nowrap">{{ icon(run.target.icon) }} {{ run.target.title }} {{ status_tag(run.status) }}</span> {% endfor %}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p>No jobs yet. <a href="/">{{ icon("fa-solid fa-magnifying-glass-chart") }} Rate a source</a>.</p>
+{% endif %}
+{% endblock %}
